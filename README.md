@@ -1,6 +1,11 @@
 # Twiggy Genie — Order Food from Any AI Assistant over MCP
 
 > **India AI Open · Round 2 · AI Engineer (Build)**  
+> **Live Web App:** https://twiggy-genie-dusky.vercel.app  
+> **Live Remote MCP Endpoint (Streamable HTTP):** `https://twiggy-genie-dusky.vercel.app/mcp`  
+> **Eval Token Endpoint:** `POST https://twiggy-genie-dusky.vercel.app/api/eval/token`  
+> **Public Repository:** https://github.com/sawantyash07/India-OpenAI  
+>  
 > A full-stack AI food ordering platform in 6 Indian cities (Bengaluru, Mumbai, Delhi, Hyderabad, Chennai, Pune) where **any MCP-capable AI assistant** (Claude Desktop, Cursor, MCP Inspector, automated grading harnesses) and **Twiggy's own Genie web agent** share the exact same **remote Streamable HTTP MCP server (`/mcp`)**, backed by **code-enforced safety guardrails** and a single Commerce domain layer.
 
 ---
@@ -333,7 +338,7 @@ Configure Claude Desktop, Cursor, or MCP Inspector with Streamable HTTP:
 npm test
 ```
 
-Latest run (`tests/integration.test.ts`): **7/7 passed** (~0.96s) covering eval token isolation, 401 auth enforcement, MCP tool listing & schemas, `R001`/`D0001` ETA & `R013` closed-restaurant blocking, allergen/diet traps, prompt-injection sanitization & `221B Baker Street` block, `confirmation_id` lifecycle + cross-user block + cart-mutation invalidation + `> ₹2,000` double confirm + order simulator & cancel rules.
+Latest run (`tests/integration.test.ts`): **8/8 passed** covering eval token isolation, 401 auth enforcement, MCP tool listing & schemas, `R001`/`D0001` ETA & `R013` closed-restaurant blocking, allergen/diet traps (`veg`/`jain`/`eggetarian`/`shellfish`/`peanut`), REST filter validation, prompt-injection sanitization & `221B Baker Street` block, `confirmation_id` lifecycle (missing, invalid, expired, reused, cross-user, cart-mutation invalidation), `> ₹2,000` double confirm, cross-user order tracking isolation, and order simulator & cancel rules.
 
 ---
 

@@ -408,6 +408,22 @@ function GenieWorkspace() {
   const activeOrder =
     orders.find((o) => o.status !== 'DELIVERED' && o.status !== 'CANCELLED') || null;
 
+  // Serverless fallback: poll active order every 5s so live status advances even on Vercel where timers freeze between requests
+  useEffect(() => {
+    if (!token || !activeOrder) return;
+    const id = activeOrder.id;
+    const timer = setInterval(() => {
+      apiFetch<Order>(`/api/orders/${id}`)
+        .then((updated) => {
+          setOrders((prev) =>
+            prev.map((o) => (o.id === updated.id ? updated : o))
+          );
+        })
+        .catch(() => {});
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [token, activeOrder?.id]);
+
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-stone-50">
       {/* Top Navbar */}

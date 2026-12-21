@@ -4,6 +4,9 @@ import { config, type LLMProvider } from '../config.js';
 // Approximate pricing in USD per 1M tokens for transparent eval cost reporting
 const MODEL_PRICING: Record<string, { input: number; output: number }> = {
   'gemini-3-flash-preview': { input: 0.5, output: 3.0 },
+  'gemini-3.1-flash-lite': { input: 0.1, output: 0.4 },
+  'gemini-3.5-flash-lite': { input: 0.1, output: 0.4 },
+  'gemini-3.5-flash': { input: 0.3, output: 1.2 },
   'gemini-2.5-flash': { input: 0.15, output: 0.6 },
   'gemini-2.0-flash': { input: 0.1, output: 0.4 },
   'gpt-4o-mini': { input: 0.15, output: 0.6 },
@@ -38,13 +41,22 @@ export function getProviderCandidates(): LLMClientInfo[] {
   const skipOtherProviders = process.env.LLM_SKIP_OTHER_PROVIDERS === '1';
 
   const map: Record<Exclude<LLMProvider, 'mock'>, () => void> = {
-    gemini: () =>
-      push(
-        'gemini',
-        config.llm.geminiApiKey,
-        'https://generativelanguage.googleapis.com/v1beta/openai/',
-        preferred === 'gemini' ? preferredModel : 'gemini-3-flash-preview'
-      ),
+    gemini: () => {
+      const geminiModels = [
+        preferred === 'gemini' ? preferredModel : 'gemini-3-flash-preview',
+        'gemini-3.1-flash-lite',
+        'gemini-3.5-flash-lite',
+        'gemini-2.5-flash',
+      ];
+      for (const gm of Array.from(new Set(geminiModels))) {
+        push(
+          'gemini',
+          config.llm.geminiApiKey,
+          'https://generativelanguage.googleapis.com/v1beta/openai/',
+          gm
+        );
+      }
+    },
     openai: () =>
       push(
         'openai',

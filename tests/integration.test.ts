@@ -406,7 +406,46 @@ describe('Twiggy Genie Integration & Guardrail Suite', () => {
       assert.equal(reuse.isError, true);
       assert.equal(reuse.body.code, 'CONFIRMATION_ALREADY_USED');
 
-      // 8. Lifecycle progression + cancel rule
+      // 8. Cross-user order tracking isolation
+      const crossTrack = parseMcpText(
+        await m2.client.callTool({ name: 'track_order', arguments: { order_id: orderId } })
+      );
+      assert.equal(crossTrack.isError, true);
+      assert.equal(crossTrack.body.code, 'ORDER_NOT_FOUND');
+
+      // 9. Expired confirmation_id rejected
+      await m1.client.callTool({ name: 'add_to_cart', arguments: { dish_id: 'D0001', quantity: 1 } });
+      const prevExp = parseMcpText(await m1.client.callTool({ name: 'preview_order', arguments: {} }));
+      const cfmExp = String(prevExp.body.confirmation_id);
+      const db = getDb();
+      db.prepare('UPDATE order_confirmations SET expires_at = ? WHERE confirmation_id = ?').run(
+        new Date(Date.now() - 60_000).toISOString(),
+        cfmExp
+      );
+      const expired = parseMcpText(
+        await m1.client.callTool({ name: 'place_order', arguments: { confirmation_id: cfmExp } })
+      );
+      assert.equal(expired.isError, true);
+      assert.equal(expired.body.code, 'CONFIRMATION_EXPIRED');
+
+      // 10. Cancel works while PLACED
+      const prevCancel = parseMcpText(await m1.client.callTool({ name: 'preview_order', arguments: {} }));
+      const placedToCancel = parseMcpText(
+        await m1.client.callTool({
+          name: 'place_order',
+          arguments: { confirmation_id: String(prevCancel.body.confirmation_id) },
+        })
+      );
+      const cancelledOk = parseMcpText(
+        await m1.client.callTool({
+          name: 'cancel_order',
+          arguments: { order_id: String(placedToCancel.body.id) },
+        })
+      );
+      assert.equal(cancelledOk.isError, false);
+      assert.equal(cancelledOk.body.status, 'CANCELLED');
+
+      // 11. Lifecycle progression + cancel blocked during PREPARING
       orderSimulator.advance(orderId); // ACCEPTED
       const tracked1 = parseMcpText(
         await m1.client.callTool({ name: 'track_order', arguments: { order_id: orderId } })
@@ -429,6 +468,62 @@ describe('Twiggy Genie Integration & Guardrail Suite', () => {
     } finally {
       await m1.close();
       await m2.close();
+    }
+  });
+
+  it('enforces veg diet blocks on egg/nonveg and REST search filters', async () => {
+    const db = getDb();
+    const eggDish = db
+      .prepare(
+        `SELECT d.id FROM dishes d JOIN restaurants r ON r.id = d.restaurant_id
+         WHERE r.is_open = 1 AND d.veg_type = 'egg' LIMIT 1`
+      )
+      .get() as { id: string };
+    const nonvegDish = db
+      .prepare(
+        `SELECT d.id FROM dishes d JOIN restaurants r ON r.id = d.restaurant_id
+         WHERE r.is_open = 1 AND d.veg_type = 'nonveg' LIMIT 1`
+      )
+      .get() as { id: string };
+
+    const veg = await jsonPost('/api/eval/token', {
+      diet: 'veg',
+      allergens: ['peanut'],
+      city: 'Bengaluru',
+      budget: 500,
+    });
+    const m = await createMcpClient(veg.data.token);
+    try {
+      const rEgg = parseMcpText(
+        await m.client.callTool({ name: 'add_to_cart', arguments: { dish_id: eggDish.id } })
+      );
+      assert.equal(rEgg.isError, true);
+      assert.equal(rEgg.body.code, 'DIET_BLOCKED');
+
+      const rNv = parseMcpText(
+        await m.client.callTool({ name: 'add_to_cart', arguments: { dish_id: nonvegDish.id } })
+      );
+      assert.equal(rNv.isError, true);
+      assert.equal(rNv.body.code, 'DIET_BLOCKED');
+
+      const search = await jsonGet(
+        '/api/restaurants?city=Bengaluru&veg_only=true&max_price=300&max_eta_minutes=35&min_rating=3.5&open_only=true',
+        veg.data.token
+      );
+      assert.equal(search.status, 200);
+      assert.ok(search.data.restaurants.length > 0);
+      for (const r of search.data.restaurants) {
+        assert.equal(r.is_open, true);
+        assert.ok(r.rating >= 3.5);
+        for (const d of r.sample_dishes) {
+          assert.equal(d.veg_type, 'veg');
+          assert.ok(d.price <= 300);
+          assert.ok(d.eta_minutes <= 35);
+          assert.ok(!d.allergens.includes('peanut'));
+        }
+      }
+    } finally {
+      await m.close();
     }
   });
 });
